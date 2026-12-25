@@ -1,3 +1,6 @@
 node_modules/
 .DS_Store
 *.zip
+
+# Holds the private Discord link
+.env

@@ -6,9 +6,21 @@
 export const getReport = async () => (await chrome.storage.local.get("report")).report ?? null;
 export const setReport = (report) => chrome.storage.local.set({ report });
 
+// A link saved in Settings wins; else the one in a local .env file next to manifest.json, if there is one.
 export async function getSettings() {
   const { settings } = await chrome.storage.local.get("settings");
-  return { webhook: "", name: "", sites: "", ...settings };
+  const all = { webhook: "", name: "", sites: "", ...settings };
+  all.webhook ||= await envWebhook();
+  return all;
+}
+
+async function envWebhook() {
+  try {
+    const text = await (await fetch(chrome.runtime.getURL(".env"))).text();
+    return /^\s*DISCORD_WEBHOOK\s*=\s*["']?([^\s"']+)/m.exec(text)?.[1] ?? "";
+  } catch {
+    return ""; // no .env file
+  }
 }
 export const setSettings = (settings) => chrome.storage.local.set({ settings });
 

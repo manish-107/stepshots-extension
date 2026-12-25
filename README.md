@@ -16,6 +16,9 @@ Use it for bugs, design feedback, feature ideas or how-to steps.
 Open **Settings** from the StepShots button and paste a Discord webhook link (channel settings, Integrations, Webhooks).
 Anyone with that link can post in the channel, so keep it private. You can also limit StepShots to the sites you test.
 
+Or copy `.env.example` to `.env` and put the link there: StepShots uses it when Settings has none. Git ignores `.env`.
+Never publish a copy of this folder that has it.
+
 ## Use
 
 1. Click StepShots, then **Start**. A small bar appears on the page and stays there as you move between pages.
