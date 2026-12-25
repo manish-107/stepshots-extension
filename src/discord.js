@@ -17,24 +17,20 @@ export function batches(pictures) {
 }
 
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const plain = (text) => text.replace(/([\\*_`~|[\]])/g, "\\$1"); // typed text must not turn into formatting
 
+// Kept short: title, details, the notes, one page link. The rest (every link, the clicks, the browser) is in report.json.
 export function message(report, name, part, parts) {
-  const tag = `-# StepShots ${report.id}${parts > 1 ? ` · ${part + 1} of ${parts}` : ""}${name ? ` · from ${name}` : ""}`;
-  const head = `**${report.kind}: ${report.title}**`;
-  if (part) return `${head}\n${tag}`;
-  const lines = [head];
-  if (report.details) lines.push(cut(report.details, 700));
-  let left = 1900 - lines.join("\n").length - tag.length;
-  const shots = [];
-  let page = null;
-  for (const [i, s] of report.shots.entries()) {
-    const line = `${i + 1}. ${s.note || s.title || "Screenshot"}${s.url && s.url !== page ? ` <${s.url}>` : ""}`;
-    page = s.url;
-    if (left - line.length < 30) { shots.push("…more in report.json"); break; }
-    left -= line.length + 1;
-    shots.push(line);
-  }
-  return [...lines, "", ...shots, "", tag].join("\n");
+  const title = `**${report.kind}: ${cut(plain(report.title), 200)}**`;
+  if (part) return `${title} (${part + 1} of ${parts})`;
+  const lines = [title];
+  if (report.details) lines.push(cut(plain(report.details), 300));
+  const notes = report.shots.flatMap((s, i) => (s.note ? [`${i + 1}. ${cut(plain(s.note), 120)}`] : []));
+  if (notes.length) lines.push("", ...notes.slice(0, 8), ...(notes.length > 8 ? [`…and ${notes.length - 8} more notes`] : []));
+  const url = report.shots.find((s) => s.url)?.url;
+  const end = [url && url.length < 300 ? `<${url}>` : "", name ? `from ${plain(name)}` : ""].filter(Boolean).join(" · ");
+  if (end) lines.push("", end);
+  return lines.join("\n");
 }
 
 async function post(webhook, form) {
@@ -44,7 +40,7 @@ async function post(webhook, form) {
     const d = await r.json().catch(() => ({}));
     if (r.status === 429 && i < 4) { await new Promise((ok) => setTimeout(ok, Math.min(30, d.retry_after ?? 2) * 1000 + 250)); continue; }
     if (r.status === 401 || r.status === 404) throw new Error("Discord doesn't know this channel link any more. Paste a new one in Settings.");
-    if (r.status === 413) throw new Error("A screenshot is too big for this Discord server.");
+    if (r.status === 413) throw new Error("This report is too big for Discord. Send fewer shots.");
     throw new Error(`Discord said: ${d.message ?? r.status}`);
   }
 }

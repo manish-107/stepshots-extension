@@ -12,10 +12,17 @@ test("splits by count and by size", () => {
   assert.deepEqual(batches([pic(5e6), pic(5e6), pic(1e6)]).map((b) => b.length), [1, 2]);
 });
 
-test("a message stays under Discord's limit", () => {
-  const r = report(60, { details: "d".repeat(1500), title: "t".repeat(140) });
-  r.shots.forEach((s, i) => { s.note = "n".repeat(300); s.url = `https://a.test/${i}`; });
+test("the fullest message stays under Discord's 2,000 characters", () => {
+  const r = report(60, { details: "*".repeat(1500), title: "_".repeat(140) });
+  r.shots.forEach((s) => { s.note = "*".repeat(300); s.url = `https://a.test/${"a".repeat(270)}`; });
   assert.ok(message(r, "x".repeat(60), 0, 7).length <= 2000);
+});
+
+test("a short message", () => {
+  const r = report(3, { title: "Total is wrong" });
+  r.shots[1].note = "";
+  assert.equal(message(r, "Tess", 0, 1), "**Bug: Total is wrong**\n\n1. note 0\n3. note 2\n\n<https://a.test/x> · from Tess");
+  assert.equal(message(r, "Tess", 1, 2), "**Bug: Total is wrong** (2 of 2)");
 });
 
 test("continues after a failed message instead of sending twice", async (t) => {
