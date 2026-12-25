@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>StepShots steps</title><link rel="stylesheet" href="ui.css"></head>
+<body class="panel">
+  <header><strong class="grow">Steps</strong><span class="muted small" id="count"></span></header>
+  <main id="list"></main>
+  <div class="none" id="none" hidden><p class="muted" id="hint"></p><button class="main" id="start">Start</button></div>
+  <footer id="foot" hidden>
+    <form class="row" id="form"><input id="text" maxlength="300" placeholder="Describe a step" aria-label="Describe a step"><button>Add</button></form>
+    <p class="error small" id="error" role="alert" hidden></p>
+    <div class="row"><button class="main grow" id="take">Take shot</button><button class="grow" id="finish">Review and send</button></div>
+  </footer>
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

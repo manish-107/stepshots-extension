@@ -25,10 +25,23 @@ export function message(report, name, part, parts) {
   if (part) return `${title} (${part + 1} of ${parts})`;
   const lines = [title];
   if (report.details) lines.push(cut(plain(report.details), 300));
-  const notes = report.shots.flatMap((s, i) => (s.note ? [`${i + 1}. ${cut(plain(s.note), 120)}`] : []));
-  if (notes.length) lines.push("", ...notes.slice(0, 8), ...(notes.length > 8 ? [`…and ${notes.length - 8} more notes`] : []));
-  const url = report.shots.find((s) => s.url)?.url;
+  // The flow. With text steps in it, every shot is named too, so it is clear where each picture belongs.
+  const flow = report.items.some((x) => x.type === "text");
+  let shot = 0;
+  const steps = report.items.flatMap((x, i) => {
+    if (x.type === "shot") shot++;
+    if (!flow) return x.note ? [`${i + 1}. ${cut(plain(x.note), 120)}`] : [];
+    return [`${i + 1}. ${cut(plain(x.note), 120)}${x.type === "shot" ? `${x.note ? " " : ""}(shot ${shot})` : ""}`];
+  });
+  const url = report.items.find((x) => x.url)?.url;
   const end = [url && url.length < 300 ? `<${url}>` : "", name ? `from ${plain(name)}` : ""].filter(Boolean).join(" · ");
+  let room = 1900 - lines.join("\n").length - end.length;
+  if (steps.length) lines.push("");
+  for (const [i, step] of steps.entries()) {
+    room -= step.length + 1;
+    if (room < 0) { lines.push(`…and ${steps.length - i} more in report.json`); break; }
+    lines.push(step);
+  }
   if (end) lines.push("", end);
   return lines.join("\n");
 }
@@ -45,7 +58,7 @@ async function post(webhook, form) {
   }
 }
 
-// pictures: [{ blob }] in the order of report.shots. onSent is called after each message, so that trying again
+// pictures: [{ blob }] in the order of the shots in report.items. onSent is called after each message, so that trying again
 // after a failure goes on from there.
 export async function send(webhook, report, pictures, name, onSent) {
   const numbered = pictures.map((p, i) => ({ ...p, file: `shot-${String(i + 1).padStart(2, "0")}.${p.blob.type === "image/png" ? "png" : "jpg"}` }));
@@ -56,8 +69,10 @@ export async function send(webhook, report, pictures, name, onSent) {
     parts[part].forEach((p, i) => form.append(`files[${i}]`, p.blob, p.file));
     if (part === 0) {
       const { id, kind, title, details, started, browser } = report;
-      const shots = report.shots.map((s, i) => ({ file: numbered[i].file, note: s.note, url: s.url, title: s.title, steps: s.steps, size: `${s.width}x${s.height}` }));
-      form.append(`files[${parts[0].length}]`, new Blob([JSON.stringify({ id, kind, title, details, from: name, started, browser, messages: parts.length, shots }, null, 2)], { type: "application/json" }), "report.json");
+      let shot = 0;
+      const steps = report.items.map((x) => (x.type === "text" ? { text: x.note }
+        : { file: numbered[shot++].file, note: x.note, url: x.url, title: x.title, clicksBefore: x.clicks, size: `${x.width}x${x.height}` }));
+      form.append(`files[${parts[0].length}]`, new Blob([JSON.stringify({ id, kind, title, details, from: name, started, browser, messages: parts.length, steps }, null, 2)], { type: "application/json" }), "report.json");
     }
     await post(webhook, form);
     await onSent(part + 1);

@@ -1,5 +1,5 @@
 // Starts and ends a report, keeps the floating bar on the tabs it covers, and takes the pictures.
-import { getReport, setReport, clearReport, getSettings, siteAllowed, cleanUrl, putPicture } from "./store.js";
+import { getReport, setReport, clearReport, getSettings, siteAllowed, cleanUrl, putPicture, deletePicture, shotsOf } from "./store.js";
 
 // Changes to the report run one after another, so two tabs can't overwrite each other.
 let queue = Promise.resolve();
@@ -17,7 +17,7 @@ function change(fn) {
 
 async function badge(report) {
   await chrome.action.setBadgeBackgroundColor({ color: "#e5484d" });
-  await chrome.action.setBadgeText({ text: report ? String(report.shots.length) : "" });
+  await chrome.action.setBadgeText({ text: report ? String(shotsOf(report).length) : "" });
 }
 
 async function showBar(tabId, url) {
@@ -36,7 +36,7 @@ async function start(tab) {
   const isNew = !(await getReport());
   if (isNew) {
     await clearReport();
-    await setReport({ id: crypto.randomUUID().slice(0, 8), kind: "Bug", title: "", details: "", started: new Date().toISOString(), tabs: [], sent: 0, steps: [], shots: [] });
+    await setReport({ id: crypto.randomUUID().slice(0, 8), kind: "Bug", title: "", details: "", started: new Date().toISOString(), tabs: [], sent: 0, clicks: [], items: [] });
   }
   const error = await showBar(tab.id, tab.url);
   if (error) {
@@ -55,29 +55,86 @@ async function end() {
   for (const id of report?.tabs ?? []) chrome.tabs.sendMessage(id, { type: "gone" }).catch(() => {});
 }
 
+const counts = (report) => ({ count: shotsOf(report).length, items: report?.items.length ?? 0 });
+
+// Every page that shows the report, after it changed.
+async function changed(report) {
+  await badge(report);
+  for (const t of report.tabs) chrome.tabs.sendMessage(t, { type: "count", ...counts(report) }).catch(() => {});
+}
+
 async function addShot(tab, m) {
   const id = crypto.randomUUID();
   await putPicture(id, await (await fetch(m.picture)).blob());
-  const shot = { id, note: m.note, url: cleanUrl(tab.url), title: tab.title ?? "", steps: [], width: m.width, height: m.height };
-  const report = await change((r) => { shot.steps = r.steps ?? []; r.steps = []; r.shots.push(shot); });
+  const report = await change((r) => {
+    if (r.sent) throw new Error("This report is half sent. Finish sending it first.");
+    r.items.push({ id, type: "shot", note: m.note, url: cleanUrl(tab.url), title: tab.title ?? "", clicks: r.clicks ?? [], width: m.width, height: m.height });
+    r.clicks = [];
+  });
   if (!report) return { error: "This report was closed." };
-  await badge(report);
-  for (const t of report.tabs) if (t !== tab.id) chrome.tabs.sendMessage(t, { type: "count", count: report.shots.length }).catch(() => {});
-  return { count: report.shots.length };
+  await changed(report);
+  return counts(report);
+}
+
+const edits = {
+  set(r, m) { for (const k of ["kind", "title", "details"]) if (typeof m[k] === "string") r[k] = m[k]; },
+  note(r, m) { const x = r.items.find((i) => i.id === m.id); if (x) x.note = m.note; },
+  sent(r, m) { r.sent = m.sent; },
+  // The next three change the order, which must stay once a part is in Discord.
+  add(r, m) { r.items.splice(m.at ?? r.items.length, 0, { id: crypto.randomUUID(), type: "text", note: m.note }); },
+  move(r, m) {
+    const from = r.items.findIndex((i) => i.id === m.id);
+    if (from < 0) return;
+    const [x] = r.items.splice(from, 1);
+    r.items.splice(m.to, 0, x); // `to` is its place in the finished list
+  },
+  remove(r, m) { r.items = r.items.filter((i) => i.id !== m.id); },
+};
+
+async function edit(m) {
+  const report = await change((r) => {
+    if (r.sent && ["add", "move", "remove"].includes(m.op)) throw new Error("Part of this report is already in Discord, so its steps can't change.");
+    edits[m.op](r, m);
+  });
+  if (!report) return { error: "This report was closed." };
+  if (m.op === "remove") await deletePicture(m.id);
+  await changed(report);
+  return {};
+}
+
+// The report's tab the user is looking at.
+async function currentTab() {
+  const report = await getReport();
+  const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return { report, tab: tabs[0] };
 }
 
 const handlers = {
   async start(m) { return start(await chrome.tabs.get(m.tabId)); },
-  async state() { const r = await getReport(); return { active: Boolean(r), count: r?.shots.length ?? 0 }; },
+  async state() { const r = await getReport(); return { active: Boolean(r), ...counts(r) }; },
   async capture(_m, tab) {
     if (!tab?.active) return { error: "Open this tab first." };
     return { picture: await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }) };
   },
   async shot(m, tab) { return addShot(tab, m); },
-  async step(m) {
-    await change((r) => { if (r.steps?.at(-1) !== m.step) r.steps = [...(r.steps ?? []), m.step].slice(-15); });
+  async click(m) {
+    await change((r) => { if (r.clicks?.at(-1) !== m.text) r.clicks = [...(r.clicks ?? []), m.text].slice(-15); });
     return {};
   },
+  edit,
+  // From the side panel: start, or take a shot, on the tab next to it.
+  async startHere() {
+    const { tab } = await currentTab();
+    return tab ? start(tab) : { error: "Open a website first." };
+  },
+  async takeHere() {
+    const { report, tab } = await currentTab();
+    if (!tab) return { error: "Open a website first." };
+    if (!report?.tabs.includes(tab.id)) { const r = await start(tab); if (r.error) return r; }
+    try { await chrome.tabs.sendMessage(tab.id, { type: "take" }); return {}; } catch { return { error: "Reload this page and try again." }; }
+  },
+  // Chrome opens the panel only straight after a click, so nothing may be awaited before this.
+  panel(_m, tab) { return chrome.sidePanel.open({ windowId: tab.windowId }).then(() => ({})); },
   async finish() {
     const url = chrome.runtime.getURL("src/report.html");
     const [open] = await chrome.runtime.getContexts({ contextTypes: ["TAB"], documentUrls: [url] });
@@ -88,7 +145,6 @@ const handlers = {
     return {};
   },
   async discard() { await end(); return {}; },
-  async recount() { await badge(await getReport()); return {}; },
 };
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

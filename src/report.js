@@ -1,80 +1,87 @@
-import { getReport, setReport, getSettings, getPicture, deletePicture } from "./store.js";
+import { getReport, onReport, getSettings, getPicture, shotsOf, ask, edit } from "./store.js";
 import { icon } from "./icons.js";
 import { WEBHOOK, send } from "./discord.js";
 
 const $ = (id) => document.getElementById(id);
 const say = (text, bad = false) => { $("status").textContent = text; $("status").className = bad ? "error" : "muted"; };
-const ask = (type) => chrome.runtime.sendMessage({ type });
 
 let report = await getReport();
 const pictures = new Map();
 let sending = false;
 
-// Read again before saving: a shot may have been added in another tab meanwhile.
-async function save(change) {
-  const now = await getReport();
-  if (!now || now.id !== report.id) throw new Error("This report was closed.");
-  change(now);
-  await setReport(now);
-  report = now;
-}
+const save = (op, data) => edit(op, data).catch((e) => say(e.message, true));
 
-function shotCard(shot, i) {
+function stepCard(x, i) {
   const card = document.createElement("section");
-  card.className = "shot";
-  const img = document.createElement("img");
-  img.alt = `Shot ${i + 1}`;
-  img.src = URL.createObjectURL(pictures.get(shot.id));
-  img.onload = () => URL.revokeObjectURL(img.src);
+  card.className = `shot ${x.type}`;
+  const div = (name, ...children) => { const d = document.createElement("div"); d.className = name; d.append(...children); return d; };
   const note = document.createElement("input");
-  note.value = shot.note;
+  note.value = x.note;
   note.maxLength = 300;
-  note.placeholder = "Add a note";
-  note.setAttribute("aria-label", `Note for shot ${i + 1}`);
-  note.onchange = () => save((r) => { r.shots.find((s) => s.id === shot.id).note = note.value.trim(); });
+  note.placeholder = x.type === "shot" ? "Add a note" : "Describe a step";
+  note.setAttribute("aria-label", `Text of step ${i + 1}`);
+  note.onchange = () => save("note", { id: x.id, note: note.value.trim() });
   const button = (name, label, run, off) => {
     const b = document.createElement("button");
     b.className = "quiet square";
     b.append(icon(name));
     b.title = label;
-    b.setAttribute("aria-label", `${label}, shot ${i + 1}`);
+    b.setAttribute("aria-label", `${label}, step ${i + 1}`);
     b.disabled = off;
-    b.onclick = async () => { await save(run); draw(); ask("recount"); };
+    b.onclick = run;
     return b;
   };
-  const move = (by) => (r) => { const k = r.shots.findIndex((s) => s.id === shot.id); const [x] = r.shots.splice(k, 1); r.shots.splice(k + by, 0, x); };
-  const div = (name, ...children) => { const d = document.createElement("div"); d.className = name; d.append(...children); return d; };
-  const locked = report.sent > 0; // part of it is in Discord already: the order must stay
-  const tools = report.shots.length > 1 ? [button("up", "Move up", move(-1), locked || i === 0), button("down", "Move down", move(1), locked || i === report.shots.length - 1)] : [];
-  const row = div("row", div("no", String(i + 1)), div("grow", note), ...tools,
-    button("trash", "Delete", (r) => { r.shots = r.shots.filter((s) => s.id !== shot.id); deletePicture(shot.id); }, locked));
-  const info = div("info muted small", [shot.url, ...shot.steps].filter(Boolean).join(" · "));
-  card.append(div("view", img), div("body", row, info));
+  const locked = report.sent > 0, last = report.items.length - 1; // part of it is in Discord already: the order must stay
+  const tools = last > 0 ? [button("up", "Move up", () => save("move", { id: x.id, to: i - 1 }), locked || i === 0), button("down", "Move down", () => save("move", { id: x.id, to: i + 1 }), locked || i === last)] : [];
+  const body = div("body", div("row", div("no", String(i + 1)), div("grow", note), ...tools, button("trash", "Delete", () => save("remove", { id: x.id }), locked)));
+  if (x.type === "shot") {
+    const img = document.createElement("img");
+    img.alt = `Shot at step ${i + 1}`;
+    if (pictures.has(x.id)) { img.src = URL.createObjectURL(pictures.get(x.id)); img.onload = () => URL.revokeObjectURL(img.src); }
+    card.append(div("view", img));
+    const info = [x.url, ...x.clicks].filter(Boolean).join(" · ");
+    if (info) body.append(div("info muted small", info));
+  }
+  card.append(body);
   return card;
+}
+
+async function loadPictures() {
+  for (const x of shotsOf(report)) {
+    if (pictures.has(x.id)) continue;
+    const blob = await getPicture(x.id);
+    if (blob) pictures.set(x.id, blob);
+  }
 }
 
 function draw() {
   $("page").hidden = $("bar").hidden = !report;
   $("empty").hidden = Boolean(report);
   if (!report) return;
-  $("sub").textContent = `${report.shots.length} shot${report.shots.length === 1 ? "" : "s"}, in the order they will be sent.`;
-  $("shots").replaceChildren(...report.shots.map(shotCard));
-  $("send").disabled = !report.shots.length;
+  const shots = shotsOf(report).length, steps = report.items.length;
+  $("sub").textContent = `${steps} step${steps === 1 ? "" : "s"} with ${shots} shot${shots === 1 ? "" : "s"}, in the order they will be sent.`;
+  $("shots").replaceChildren(...report.items.map(stepCard));
+  $("send").disabled = sending || !steps;
 }
 
+// The side panel can change the report while this page is open.
+onReport(async (next) => {
+  const same = JSON.stringify(next?.items) === JSON.stringify(report?.items) && next?.sent === report?.sent;
+  report = next;
+  if (sending || same) return;
+  await loadPictures();
+  draw();
+});
+
 if (report) {
-  for (const s of report.shots) {
-    const blob = await getPicture(s.id);
-    if (blob) pictures.set(s.id, blob);
-  }
-  report.shots = report.shots.filter((s) => pictures.has(s.id));
+  await loadPictures();
   for (const input of $("kinds").querySelectorAll("input")) {
     input.checked = input.value === report.kind;
-    input.onchange = () => save((r) => { r.kind = input.value; });
+    input.onchange = () => save("set", { kind: input.value });
   }
   for (const k of ["title", "details"]) {
     $(k).value = report[k];
-    $(k).onchange = () => save((r) => { r[k] = $(k).value.trim(); });
+    $(k).onchange = () => save("set", { [k]: $(k).value.trim() });
   }
   if (report.sent) say("Part of this report was sent. Press Send to finish it.");
 }
@@ -90,10 +97,14 @@ $("send").onclick = async () => {
   sending = $("send").disabled = $("discard").disabled = true;
   say("Sending…");
   try {
-    await save((r) => { for (const k of ["title", "details"]) r[k] = $(k).value.trim(); });
-    const shots = report.shots.filter((s) => pictures.has(s.id));
-    if (shots.length !== report.shots.length) throw new Error("A new shot was added. Reload this page to include it.");
-    await send(webhook, { ...report, browser: navigator.userAgent }, shots.map((s) => ({ blob: pictures.get(s.id) })), name, (sent) => save((r) => { r.sent = sent; }));
+    await edit("set", { title: $("title").value.trim(), details: $("details").value.trim() });
+    const now = await getReport();
+    if (!now) throw new Error("This report was closed.");
+    report = now;
+    await loadPictures();
+    // A shot whose picture is lost is left out, so the pictures still match their steps.
+    now.items = now.items.filter((x) => x.type === "text" || pictures.has(x.id));
+    await send(webhook, { ...now, browser: navigator.userAgent }, shotsOf(now).map((x) => ({ blob: pictures.get(x.id) })), name, (sent) => edit("sent", { sent }));
     await ask("discard");
     report = null;
     draw();
@@ -102,9 +113,10 @@ $("send").onclick = async () => {
     $("mark").setAttribute("d", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.5l2.7 2.7L16 9.5");
   } catch (e) {
     say(e.message, true);
-    $("send").disabled = $("discard").disabled = false;
+    $("discard").disabled = false;
   }
   sending = false;
+  draw();
 };
 
 $("discard").onclick = async () => {

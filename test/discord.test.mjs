@@ -5,7 +5,7 @@ import { cleanUrl, siteAllowed } from "../src/store.js";
 
 const pic = (size) => ({ blob: new Blob([new Uint8Array(size)], { type: "image/png" }) });
 const report = (n, extra = {}) => ({ id: "ab12", kind: "Bug", title: "Fee missing", details: "", started: "", sent: 0,
-  shots: Array.from({ length: n }, (_, i) => ({ note: `note ${i}`, url: "https://a.test/x", title: "t", steps: [], width: 1, height: 1 })), ...extra });
+  items: Array.from({ length: n }, (_, i) => ({ type: "shot", note: `note ${i}`, url: "https://a.test/x", title: "t", clicks: [], width: 1, height: 1 })), ...extra });
 
 test("splits by count and by size", () => {
   assert.deepEqual(batches(Array.from({ length: 20 }, () => pic(10))).map((b) => b.length), [9, 9, 2]);
@@ -14,15 +14,22 @@ test("splits by count and by size", () => {
 
 test("the fullest message stays under Discord's 2,000 characters", () => {
   const r = report(60, { details: "*".repeat(1500), title: "_".repeat(140) });
-  r.shots.forEach((s) => { s.note = "*".repeat(300); s.url = `https://a.test/${"a".repeat(270)}`; });
+  r.items.forEach((s) => { s.note = "*".repeat(300); s.url = `https://a.test/${"a".repeat(270)}`; });
   assert.ok(message(r, "x".repeat(60), 0, 7).length <= 2000);
 });
 
 test("a short message", () => {
   const r = report(3, { title: "Total is wrong" });
-  r.shots[1].note = "";
+  r.items[1].note = "";
   assert.equal(message(r, "Tess", 0, 1), "**Bug: Total is wrong**\n\n1. note 0\n3. note 2\n\n<https://a.test/x> · from Tess");
   assert.equal(message(r, "Tess", 1, 2), "**Bug: Total is wrong** (2 of 2)");
+});
+
+test("a flow with text steps names each shot", () => {
+  const r = report(2, { title: "Cart", kind: "Test case" });
+  r.items[1].note = "";
+  r.items.splice(1, 0, { type: "text", note: "Set the quantity to 3" });
+  assert.equal(message(r, "", 0, 1), "**Test case: Cart**\n\n1. note 0 (shot 1)\n2. Set the quantity to 3\n3. (shot 2)\n\n<https://a.test/x>");
 });
 
 test("continues after a failed message instead of sending twice", async (t) => {
@@ -33,7 +40,7 @@ test("continues after a failed message instead of sending twice", async (t) => {
     seen.push([...body.keys()].length);
     return new Response("{}");
   });
-  const r = report(12), pictures = r.shots.map(() => pic(10));
+  const r = report(12), pictures = r.items.map(() => pic(10));
   const onSent = (n) => { r.sent = n; };
   await assert.rejects(send("https://x", r, pictures, "", onSent), /down/);
   await send("https://x", r, pictures, "", onSent);

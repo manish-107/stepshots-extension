@@ -1,10 +1,28 @@
 // The report being made. Its text is in chrome.storage.local ("report"), its pictures in IndexedDB.
 //   report: { id, kind, title, details, started, tabs: [tab id], sent: messages already sent,
-//             steps: [clicks since the last shot],
-//             shots: [{ id, note, url, title, steps: [text], width, height }] }
+//             clicks: [clicks since the last shot], items: the flow, in order }
+//   item:   { id, type: "shot", note, url, title, clicks: [text], width, height } or { id, type: "text", note }
+// Only background.js changes it, one change after another. Pages ask for a change with edit().
 
-export const getReport = async () => (await chrome.storage.local.get("report")).report ?? null;
+export async function getReport() {
+  const { report } = await chrome.storage.local.get("report");
+  // A report left open by version 0.2 or older had only shots.
+  if (report && !report.items) report.items = (report.shots ?? []).map((x) => ({ ...x, type: "shot", clicks: x.steps ?? [] }));
+  return report ?? null;
+}
 export const setReport = (report) => chrome.storage.local.set({ report });
+export const shotsOf = (report) => report?.items.filter((x) => x.type === "shot") ?? [];
+export const ask = (type, data = {}) => chrome.runtime.sendMessage({ type, ...data });
+
+export async function edit(op, data = {}) {
+  const r = await ask("edit", { op, ...data });
+  if (r?.error) throw new Error(r.error);
+}
+
+// Calls back with the report, or null, whenever it changes.
+export function onReport(fn) {
+  chrome.storage.local.onChanged.addListener((c) => { if (c.report) fn(c.report.newValue ?? null); });
+}
 
 // A link saved in Settings wins; else the one in a local .env file next to manifest.json, if there is one.
 export async function getSettings() {
