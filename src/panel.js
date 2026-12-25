@@ -107,6 +107,12 @@ onReport((next) => {
   draw();
   if (more) $("list").lastElementChild?.scrollIntoView({ block: "end" });
 });
+const { id: windowId } = await chrome.windows.getCurrent();
+chrome.runtime.onMessage.addListener((m, _sender, reply) => {
+  if (m?.windowId !== windowId) return;
+  if (m.type === "panelOpen") reply(true);
+  if (m.type === "closePanel") window.close();
+});
 $("form").onsubmit = (e) => {
   e.preventDefault();
   const note = $("text").value.trim();

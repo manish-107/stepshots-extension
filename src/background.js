@@ -133,8 +133,16 @@ const handlers = {
     if (!report?.tabs.includes(tab.id)) { const r = await start(tab); if (r.error) return r; }
     try { await chrome.tabs.sendMessage(tab.id, { type: "take" }); return {}; } catch { return { error: "Reload this page and try again." }; }
   },
-  // Chrome opens the panel only straight after a click, so nothing may be awaited before this.
-  panel(_m, tab) { return chrome.sidePanel.open({ windowId: tab.windowId }).then(() => ({})); },
+  // Opens the side panel, or closes it if it was open. Chrome opens it only straight after a click, so nothing may
+  // be awaited before open(); on an open panel it does nothing.
+  async panel(_m, { windowId }) {
+    const before = chrome.runtime.sendMessage({ type: "panelOpen", windowId }).catch(() => false); // only an open panel answers
+    const opening = chrome.sidePanel.open({ windowId });
+    const wasOpen = await before;
+    await opening;
+    if (wasOpen) await chrome.runtime.sendMessage({ type: "closePanel", windowId }).catch(() => {});
+    return {};
+  },
   async finish() {
     const url = chrome.runtime.getURL("src/report.html");
     const [open] = await chrome.runtime.getContexts({ contextTypes: ["TAB"], documentUrls: [url] });

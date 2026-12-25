@@ -81,7 +81,7 @@
   const grip = el("div", { className: "grip", title: "Drag to move" }, el("span", { className: "dot" }), count);
   const take = el("button", { className: "main" }, icon("Shot"), "Take shot");
   const finish = el("button", { textContent: "Finish" });
-  const list = el("button", { title: "Show all steps in the side panel" }, icon("Steps"), "Steps");
+  const list = el("button", { title: "Show or hide the steps" }, icon("Steps"), "Steps");
   const bar = el("div", { className: "bar float" }, grip, take, list, finish);
   const say = el("div", { className: "say", hidden: true });
   root.append(bar, say);

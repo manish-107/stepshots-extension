@@ -23,7 +23,7 @@ Never publish a copy of this folder that has it.
 
 1. Click StepShots, then **Start**. A small bar appears on the page and stays there as you move between pages.
 2. Click **Take shot** when something matters. Draw a box, arrow or line, add text, or hide private details. Click a mark to move or resize it. Click **Done**.
-3. The side panel shows every step. Write text steps between the shots, drag to reorder, or delete. **Steps** on the bar opens it.
+3. The side panel shows every step. Write text steps between the shots, drag to reorder, or delete. **Steps** on the bar opens and closes it.
 4. Take as many shots as you need, then click **Finish**.
 5. Check the order and notes, give it a title, and press **Send to Discord**.
 
