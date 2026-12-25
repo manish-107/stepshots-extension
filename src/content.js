@@ -3,30 +3,48 @@
 (() => {
   if (globalThis.__stepshots) { globalThis.__stepshots.refresh(); return; }
 
+  // White by default, dark when the system is: the same colours as ui.css.
   const CSS = `
-    :host { all: initial; }
-    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    :host { all: initial; color-scheme: light dark;
+      --bg: light-dark(#ffffff, #161618); --soft: light-dark(#f4f4f5, #26262a); --stage: light-dark(#ececef, #0d0d0e); --line: light-dark(#e6e6e9, #303035);
+      --ink: light-dark(#18181b, #f4f4f5); --muted: light-dark(#6b6b74, #a0a0aa); --on-ink: light-dark(#ffffff, #18181b); --ring: light-dark(#18181b26, #f4f4f533); }
+    * { box-sizing: border-box; font: 500 13px/1.4 system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
     [hidden] { display: none !important; }
-    button { border: 0; border-radius: 7px; height: 32px; padding: 0 12px; font-size: 13px; cursor: pointer; background: #2c2e31; color: #eeeeef; }
-    button:hover { background: #3a3d41; }
-    button:focus-visible, input:focus-visible { outline: 2px solid #96b2d7; outline-offset: 1px; }
-    button.main { background: #eeeeef; color: #17191d; font-weight: 600; }
-    button.main:hover { background: #fff; }
-    button.on { background: #96b2d7; color: #101114; }
-    button:disabled { opacity: .5; cursor: default; }
-    .bar { position: fixed; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 6px; padding: 7px; border-radius: 12px;
-      background: #17191d; border: 1px solid #3a3d41; box-shadow: 0 6px 24px rgba(0,0,0,.35); color: #eeeeef; z-index: 2147483647; user-select: none; }
-    .grip { cursor: grab; padding: 6px 6px 6px 8px; font-size: 13px; display: flex; gap: 7px; align-items: center; white-space: nowrap; touch-action: none; }
+    svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+    button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-radius: 9px;
+      background: transparent; color: var(--ink); white-space: nowrap; cursor: pointer; transition: background .12s, opacity .12s; }
+    button:hover:not(:disabled) { background: var(--soft); }
+    button.main { background: var(--ink); color: var(--on-ink); padding: 0 14px; }
+    button.main:hover:not(:disabled) { background: var(--ink); opacity: .86; }
+    button.on { background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+    button.tool:not(.on) { color: var(--muted); }
+    button:disabled { opacity: .4; cursor: default; }
+    button:focus-visible { outline: 0; box-shadow: 0 0 0 3px var(--ring), inset 0 0 0 1px var(--ink); }
+    .float { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; padding: 5px; display: flex; align-items: center; gap: 3px;
+      box-shadow: 0 1px 2px #0000000f, 0 8px 28px #00000024; }
+    .bar { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; user-select: none; }
+    .grip { cursor: grab; height: 34px; padding: 0 12px 0 10px; display: flex; gap: 8px; align-items: center; white-space: nowrap; touch-action: none; font-variant-numeric: tabular-nums; }
+    .grip:active { cursor: grabbing; }
     .dot { width: 8px; height: 8px; border-radius: 4px; background: #e5484d; }
-    .say { position: fixed; right: 20px; bottom: 76px; max-width: 320px; padding: 9px 12px; border-radius: 9px; background: #17191d; color: #eeeeef;
-      border: 1px solid #3a3d41; font-size: 13px; z-index: 2147483647; }
-    .draw { position: fixed; inset: 0; background: #101114; display: flex; flex-direction: column; z-index: 2147483647; }
-    .tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; align-items: center; border-bottom: 1px solid #2c2e31; }
-    .tools input { flex: 1; min-width: 160px; height: 32px; padding: 0 10px; border-radius: 7px; border: 1px solid #3a3d41; background: #17191d; color: #eeeeef; font-size: 13px; }
-    .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 16px; position: relative; }
-    canvas { max-width: 100%; max-height: 100%; cursor: crosshair; border-radius: 6px; touch-action: none; }
-    .word { position: fixed; min-width: 160px; height: 32px; padding: 0 8px; border: 2px solid #e5484d; border-radius: 6px; background: #fff; color: #c62a2f; font-size: 15px; font-weight: 600; }
+    .say { position: fixed; right: 20px; bottom: 78px; max-width: 300px; padding: 10px 14px; z-index: 2147483647; border-radius: 12px; background: var(--ink); color: var(--on-ink); box-shadow: 0 8px 28px #00000024; }
+    .draw { outline: 0; position: fixed; inset: 0; background: var(--stage); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 14px; z-index: 2147483647; }
+    .draw .float { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+    .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+    .stage { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+    canvas { max-width: 100%; max-height: 100%; cursor: crosshair; border-radius: 10px; touch-action: none; box-shadow: 0 1px 3px #0000001f, 0 12px 40px #0000001f; }
+    .foot { width: min(620px, 100%); }
+    .foot input { flex: 1; min-width: 140px; height: 34px; padding: 0 10px; border: 0; background: transparent; color: var(--ink); outline: 0; font-weight: 400; }
+    .foot:focus-within { border-color: var(--ink); }
+    ::placeholder { color: var(--muted); opacity: .8; }
+    .word { position: fixed; min-width: 170px; height: 34px; padding: 0 10px; border: 2px solid #e5484d; border-radius: 8px; background: #fff; color: #c62a2f; font-size: 15px; font-weight: 600; outline: 0; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   `;
+  const ICONS = {
+    Shot: "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 9a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7",
+    Box: "M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", Arrow: "M6 18L18 6M9 6h9v9",
+    Pen: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", Text: "M5 6h14M12 6v13", Hide: "M3 3l18 18M10 6a9 9 0 0 1 11 6 13 13 0 0 1-2.5 3.8M6.5 7.5A13 13 0 0 0 3 12a9.5 9.5 0 0 0 13 5",
+    Undo: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3",
+  };
   const RED = "#e5484d";
 
   const host = document.createElement("div");
@@ -43,6 +61,14 @@
     e.append(...children);
     return e;
   };
+  const icon = (name) => {
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    path.setAttribute("d", ICONS[name]);
+    svg.append(path);
+    return svg;
+  };
   // After the extension is reloaded, old pages can no longer reach it.
   const ask = async (type, data = {}) => {
     try { return (await chrome.runtime.sendMessage({ type, ...data })) ?? {}; }
@@ -52,9 +78,9 @@
   // ---- the bar ----
   const count = el("span", { textContent: "0 shots" });
   const grip = el("div", { className: "grip", title: "Drag to move" }, el("span", { className: "dot" }), count);
-  const take = el("button", { className: "main", textContent: "Take shot" });
+  const take = el("button", { className: "main" }, icon("Shot"), "Take shot");
   const finish = el("button", { textContent: "Finish" });
-  const bar = el("div", { className: "bar" }, grip, take, finish);
+  const bar = el("div", { className: "bar float" }, grip, take, finish);
   const say = el("div", { className: "say", hidden: true });
   root.append(bar, say);
 
@@ -152,18 +178,29 @@
       }
     };
 
-    const note = el("input", { placeholder: "What should we notice here? (optional)", maxLength: 300 });
-    const tools = ["Box", "Arrow", "Pen", "Text", "Hide"].map((name) => el("button", { textContent: name, title: name === "Hide" ? "Cover private details" : "" }));
-    const pick = (name) => { tool = name; tools.forEach((b) => b.classList.toggle("on", b.textContent === name)); };
-    const undo = el("button", { textContent: "Undo" });
+    const note = el("input", { placeholder: "Add a note (optional)", maxLength: 300 });
+    const tools = ["Box", "Arrow", "Pen", "Text", "Hide"].map((name) =>
+      el("button", { className: "tool", value: name, title: name === "Hide" ? "Cover private details (H)" : `${name} (${name[0]})` }, icon(name), name));
+    const pick = (name) => { tool = name; tools.forEach((b) => { b.classList.toggle("on", b.value === name); b.setAttribute("aria-pressed", b.value === name); }); };
+    const undo = el("button", { className: "tool", title: "Undo (Ctrl+Z)" }, icon("Undo"), "Undo");
     const cancel = el("button", { textContent: "Cancel" });
     const done = el("button", { className: "main", textContent: "Done" });
     const stage = el("div", { className: "stage" }, canvas);
-    const screen = el("div", { className: "draw" }, el("div", { className: "tools" }, ...tools, undo, note, cancel, done), stage);
-    tools.forEach((b) => b.addEventListener("click", () => pick(b.textContent)));
-    undo.addEventListener("click", () => { marks.pop(); paint(); });
+    const screen = el("div", { className: "draw", tabIndex: -1 }, el("div", { className: "float" }, ...tools, el("span", { className: "sep" }), undo), stage,
+      el("div", { className: "float foot" }, note, cancel, done));
+    tools.forEach((b) => b.addEventListener("click", () => pick(b.value)));
+    const undoLast = () => { marks.pop(); paint(); };
+    undo.addEventListener("click", undoLast);
+    screen.addEventListener("keydown", (e) => {
+      if (e.target.matches("input")) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undoLast(); return; }
+      const name = { b: "Box", a: "Arrow", p: "Pen", t: "Text", h: "Hide" }[e.key.toLowerCase()];
+      if (name && !e.ctrlKey && !e.metaKey && !e.altKey) pick(name);
+      if (e.key === "Escape" && !marks.length) cancel.click(); // never throws a drawing away
+    });
     pick("Box");
     root.append(screen);
+    screen.focus({ preventScroll: true });
     paint();
 
     const at = (e) => {
@@ -184,6 +221,7 @@
       e.preventDefault();
       const [x, y] = at(e);
       if (word) return writeWord();
+      screen.focus({ preventScroll: true });
       if (tool === "Text") {
         const input = el("input", { className: "word", maxLength: 120 });
         Object.assign(input.style, { left: `${Math.min(e.clientX, innerWidth - 180)}px`, top: `${e.clientY}px` });

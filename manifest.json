@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "StepShots",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Capture any page step by step, mark up your screenshots, and send them to your team in one click.",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "123",
   "permissions": ["storage", "scripting", "unlimitedStorage"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "src/background.js", "type": "module" },

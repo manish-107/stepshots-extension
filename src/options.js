@@ -2,7 +2,7 @@ import { getSettings, setSettings } from "./store.js";
 import { WEBHOOK, lookup } from "./discord.js";
 
 const $ = (id) => document.getElementById(id);
-const say = (text, bad = false) => { $("status").textContent = text; $("status").className = bad ? "error" : "muted"; };
+const say = (text, bad = false) => { $("status").textContent = text; $("status").className = bad ? "error" : "good"; };
 
 const s = await getSettings();
 for (const k of ["webhook", "name", "sites"]) $(k).value = s[k];

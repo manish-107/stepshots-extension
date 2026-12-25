@@ -2,19 +2,18 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>StepShots report</title><link rel="stylesheet" href="ui.css"></head>
 <body>
-  <main>
-    <h1 id="head">Review and send</h1>
-    <div id="page" hidden>
-      <div class="row" style="align-items:flex-start">
-        <label style="width:130px"><span>Type</span><select id="kind"><option>Bug</option><option>Feedback</option><option>Idea</option><option>Guide</option></select></label>
-        <label class="grow"><span>Title</span><input id="title" maxlength="140" placeholder="In a few words, what is this about?"></label>
-      </div>
-      <label><span>Details (optional)</span><textarea id="details" maxlength="1500" placeholder="What did you expect?"></textarea></label>
-      <div id="shots"></div>
-      <div class="row"><button class="main" id="send">Send to Discord</button><button id="discard">Throw away</button><span id="status" role="status"></span></div>
-    </div>
-    <p class="muted" id="empty" hidden>Nothing to send. Start a report from the StepShots button in the toolbar.</p>
+  <main class="page" id="page" hidden>
+    <h1>Review your report</h1>
+    <p class="muted" id="sub"></p>
+    <fieldset class="field"><legend>Type</legend><div class="kinds" id="kinds">
+      <label><input type="radio" name="kind" value="Bug">Bug</label><label><input type="radio" name="kind" value="Feedback">Feedback</label>
+      <label><input type="radio" name="kind" value="Idea">Idea</label><label><input type="radio" name="kind" value="Guide">Guide</label></div></fieldset>
+    <label class="field"><span>Title</span><input id="title" maxlength="140" placeholder="What is this about, in a few words?"></label>
+    <label class="field"><span>Details <span class="muted" style="font-weight:400">optional</span></span><textarea id="details" maxlength="1500" placeholder="What did you expect to happen?"></textarea></label>
+    <div id="shots"></div>
   </main>
+  <div class="send" id="bar" hidden><div class="row"><div class="grow small"><span id="status" role="status"></span></div><button class="quiet" id="discard">Throw away</button><button class="main" id="send">Send to Discord</button></div></div>
+  <div class="over" id="empty" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path id="mark" d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 9a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7"/></svg><h1 id="head">No report open</h1><p class="muted" id="text">Click StepShots in the toolbar and press Start.</p></div>
   <script type="module" src="report.js"></script>
 </body>
 </html>

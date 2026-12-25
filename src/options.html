@@ -2,14 +2,16 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>StepShots settings</title><link rel="stylesheet" href="ui.css"></head>
 <body>
-  <main>
+  <main class="page" style="max-width:560px">
     <h1>Settings</h1>
+    <p class="muted">Where your reports go, and who they are from.</p>
     <form id="form">
-      <label><span>Discord channel link</span><input id="webhook" type="password" autocomplete="off" spellcheck="false" placeholder="https://discord.com/api/webhooks/…"></label>
-      <p class="muted">In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Anyone with this link can post in the channel, so don't share it.</p>
-      <label><span>Your name</span><input id="name" maxlength="60" placeholder="Shown on your reports"></label>
-      <label><span>Only on these sites, one per line (empty means every site)</span><textarea id="sites" spellcheck="false" placeholder="dev.example.com&#10;localhost:3000"></textarea></label>
-      <div class="row"><button class="main">Save</button><span id="status" role="status"></span></div>
+      <label class="field"><span>Discord link</span>
+        <input id="webhook" type="password" autocomplete="off" spellcheck="false" placeholder="https://discord.com/api/webhooks/…" aria-describedby="hint">
+        <p class="muted small" id="hint" style="margin-top:7px">Channel settings → Integrations → Webhooks → Copy URL. Keep it private.</p></label>
+      <label class="field"><span>Your name</span><input id="name" maxlength="60" placeholder="Shown on your reports"></label>
+      <label class="field"><span>Allowed sites</span><textarea id="sites" spellcheck="false" placeholder="One per line. Empty means every site."></textarea></label>
+      <div class="row"><button class="main">Save</button><span id="status" role="status" style="margin-left:8px"></span></div>
     </form>
   </main>
   <script type="module" src="options.js"></script>
