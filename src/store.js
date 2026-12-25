@@ -1,0 +1,68 @@
+// The report being made. Its text is in chrome.storage.local ("report"), its pictures in IndexedDB.
+//   report: { id, kind, title, details, started, tabs: [tab id], sent: messages already sent,
+//             steps: [clicks since the last shot],
+//             shots: [{ id, note, url, title, steps: [text], width, height }] }
+
+export const getReport = async () => (await chrome.storage.local.get("report")).report ?? null;
+export const setReport = (report) => chrome.storage.local.set({ report });
+
+export async function getSettings() {
+  const { settings } = await chrome.storage.local.get("settings");
+  return { webhook: "", name: "", sites: "", ...settings };
+}
+export const setSettings = (settings) => chrome.storage.local.set({ settings });
+
+// Settings hold one site per line. Empty means every site. "example.com" also covers its subdomains.
+export function siteAllowed(url, sites) {
+  const list = sites.split(/[\s,]+/).filter(Boolean)
+    .map((s) => s.toLowerCase().replace(/^\w+:\/\//, "").replace(/^\*\./, "").replace(/\/.*$/, ""));
+  if (!list.length) return true;
+  const { host, hostname } = new URL(url);
+  return list.some((s) => host === s || hostname === s || hostname.endsWith(`.${s}`));
+}
+
+// Links can carry login tokens: hide the value of anything that looks like one.
+const SECRET = /token|secret|passw|pwd|auth|session|signature|otp|jwt|api.?key|^(code|key|sig|sid)$/i;
+export function cleanUrl(url) {
+  try {
+    const u = new URL(url);
+    u.username = u.password = "";
+    for (const k of [...u.searchParams.keys()]) if (SECRET.test(k)) u.searchParams.set(k, "hidden");
+    if (u.hash.includes("=")) u.hash = "";
+    return u.href;
+  } catch {
+    return "";
+  }
+}
+
+function db() {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open("stepshots", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("pictures");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+async function pictures(mode, run) {
+  const d = await db();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = d.transaction("pictures", mode);
+      const r = run(tx.objectStore("pictures"));
+      tx.oncomplete = () => resolve(r.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    d.close();
+  }
+}
+
+export const putPicture = (id, blob) => pictures("readwrite", (s) => s.put(blob, id));
+export const getPicture = (id) => pictures("readonly", (s) => s.get(id));
+export const deletePicture = (id) => pictures("readwrite", (s) => s.delete(id));
+
+export async function clearReport() {
+  await chrome.storage.local.remove("report");
+  await pictures("readwrite", (s) => s.clear());
+}

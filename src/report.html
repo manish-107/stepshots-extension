@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>StepShots report</title><link rel="stylesheet" href="ui.css"></head>
+<body>
+  <main>
+    <h1 id="head">Review and send</h1>
+    <div id="page" hidden>
+      <div class="row" style="align-items:flex-start">
+        <label style="width:130px"><span>Type</span><select id="kind"><option>Bug</option><option>Feedback</option><option>Idea</option><option>Guide</option></select></label>
+        <label class="grow"><span>Title</span><input id="title" maxlength="140" placeholder="In a few words, what is this about?"></label>
+      </div>
+      <label><span>Details (optional)</span><textarea id="details" maxlength="1500" placeholder="What did you expect?"></textarea></label>
+      <div id="shots"></div>
+      <div class="row"><button class="main" id="send">Send to Discord</button><button id="discard">Throw away</button><span id="status" role="status"></span></div>
+    </div>
+    <p class="muted" id="empty" hidden>Nothing to send. Start a report from the StepShots button in the toolbar.</p>
+  </main>
+  <script type="module" src="report.js"></script>
+</body>
+</html>
